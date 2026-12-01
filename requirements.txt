@@ -1,3 +1,11 @@
 pandas
 scikit-learn
+rouge-score
+bert-score
 ipykernel
+kagglehub
+python-dotenv
+# Tested with the CUDA 12.8 wheel from https://download.pytorch.org/whl/cu128
+torch==2.10.0
+transformers>=5.2,<6
+accelerate
