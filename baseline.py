@@ -5,7 +5,7 @@ import json
 import os
 import random
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 from bert_score import score
 from dotenv import load_dotenv
@@ -14,7 +14,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 MODEL = "Qwen/Qwen3.5-2B"
 REVISION = "15852e8c16360a2fea060d615a32b45270f8a8fc"
-
+SEED=50
 
 def generate_headline(abstract, tokenizer, model):
     prompt = (
@@ -30,7 +30,7 @@ def generate_headline(abstract, tokenizer, model):
         return_dict=True,
         return_tensors="pt",
     ).to(model.device)
-    output = model.generate(**inputs, max_new_tokens=48, do_sample=False)
+    output = model.generate(**inputs, max_new_tokens=64, do_sample=False)
     headline = output[0, inputs["input_ids"].shape[-1]:]
     return tokenizer.decode(headline, skip_special_tokens=True).strip()
 
@@ -52,6 +52,8 @@ def evaluate(rows):
     results = {metric: mean(row[metric].fmeasure for row in scores) for metric in metrics}
     results["bertscore_f1"] = bert_f1.mean().item()
     results["exact_match"] = mean(reference == prediction for reference, prediction in pairs)
+    results["median_prediction_words"] = median(len(headline.split()) for headline in predictions)
+    results["median_reference_words"] = median(len(headline.split()) for headline in references)
     return results
 
 
@@ -70,7 +72,7 @@ def main():
     with (data_dir / "processed" / "validation.jsonl").open(encoding="utf-8") as source:
         articles = [json.loads(line) for line in source]
     if not args.full:
-        articles = random.Random(42).sample(articles, 20)
+        articles = random.Random(SEED).sample(articles, 20)
 
     tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION, token=token)
     model = AutoModelForCausalLM.from_pretrained(
