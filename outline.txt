@@ -1,0 +1,64 @@
+Enhancing LLM Headline Generation with Fine-Tuning, Retrieval, Metadata,
+and Reranking
+
+Dataset
+
+Using the NYT News Dataset (2008-2021), which is a dataset of 106,655 news
+articles from NYT, most articles having Title, Abstract, Topic, Keywords, and
+Date.
+
+For the actual task we use the abstract of the articles as the basic input and
+the NYT title of the article as the target headline output for the model. We
+will use the category and keywords as extra information.
+
+After cleaning, we will split the data into:
+- Training set (90% of articles): used for fine-tuning the LLM and for training
+  the reranker
+- Validation set (5% of articles)
+- Test set (5% of articles)
+
+Problem
+
+The main problem is enhancing automatic headline generation from a small LLM.
+The task is to produce a good headline for an article from the article’s
+abstract.
+
+We want the headlines to be short, accurate, informative, and to follow the
+editorial style of NYT headlines (closeness to NYT headline style is the goal
+more than just being a valid headline).
+
+Given only the abstract, a small LLM will write generic headlines and can’t
+include facts that might not be in the abstract (for example, NYT headline
+includes “Hailed at Cannes” even though Cannes is never mentioned in the
+abstract, only in the keywords).
+
+Solution
+
+We will build on a small open-weight LLM (such as Qwen3.5-9B) with four
+components:
+
+- Fine-tuning: LoRA fine-tune the model on the training set so it learns NYT
+  headline style. The keywords and category are included in the input during
+  fine-tuning.
+
+- Metadata: give the model the article’s category and keywords.
+
+- Fact retrieval: find the people and places in the abstract (using spaCy) and
+  add short background info about them from Wikipedia.
+
+- Reranker: LLM will generate multiple candidate headlines and the separately
+  trained reranker will pick the best one. The reranker is trained on
+  candidates generated for training articles, labeled (by ROUGE) by how close
+  they are to the real headline.
+
+Evaluation
+
+We will evaluate on the test set and when labeling for the reranker with
+ROUGE-1/2/L (word overlap) and BERTScore (similarity in meaning).
+
+We will add one component at a time since all of them are not guaranteed to
+help. We will also check how often the model copies real headlines exactly,
+since the LLM may have seen NYT articles during pretraining.
+
+Baseline is LLM prompted with only the abstract (no fine-tuning), and LLM
+fine-tuned on abstracts only (without metadata, retrieval, or reranking).
