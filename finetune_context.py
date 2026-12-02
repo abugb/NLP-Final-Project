@@ -1,4 +1,4 @@
-"""Train with article metadata and compare with the saved abstract-only adapter."""
+"""Train with article keywords and compare with the saved abstract-only adapter."""
 
 import argparse
 import json
@@ -17,12 +17,11 @@ from finetune import ACCUMULATION_STEPS, fit_adapter, load_split
 
 
 def context_prompt(article):
-    category = article["category"] or "None"
     keywords = ", ".join(article["keywords"]) or "None"
     return (
-        "Write one concise New York Times-style headline based on this abstract and its metadata. "
-        "Use ONLY facts supported by the abstract, category, or keywords. Return just the headline.\n\n"
-        f"Abstract: {article['abstract']}\nCategory: {category}\nKeywords: {keywords}"
+        "Write one concise New York Times-style headline based on this abstract and its keywords. "
+        "Use ONLY facts supported by the abstract or keywords. Return just the headline.\n\n"
+        f"Abstract: {article['abstract']}\nKeywords: {keywords}"
     )
 
 
@@ -62,7 +61,7 @@ def main():
         load_split(data_dir / "processed/validation.jsonl"), VALIDATION_SIZE
     )
 
-    output_dir = data_dir / "lora_context"
+    output_dir = data_dir / "lora_keywords"
     output_dir.mkdir(parents=True, exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported() else torch.float32
@@ -92,7 +91,6 @@ def main():
             row = {
                 "id": article["id"],
                 "abstract": article["abstract"],
-                "category": article["category"],
                 "keywords": article["keywords"],
                 "reference": article["headline"],
                 "abstract_only": abstract_only,
@@ -107,7 +105,7 @@ def main():
         **training_settings,
         "validation_examples": len(validation),
         "mean_training_loss": loss,
-        "context_fields": ["category", "keywords"],
+        "context_fields": ["keywords"],
         "comparison_adapter": "data/lora_pilot/adapter",
         "device": device,
         "dtype": str(dtype),
