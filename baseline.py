@@ -16,14 +16,25 @@ MODEL = "Qwen/Qwen3.5-2B"
 REVISION = "15852e8c16360a2fea060d615a32b45270f8a8fc"
 SEED=50
 
-def generate_headline(abstract, tokenizer, model):
-    prompt = (
+def load_checkpoint(loader, token, **kwargs):
+    """Reuse the pinned files in the Hugging Face cache before contacting the Hub."""
+    try:
+        return loader.from_pretrained(MODEL, revision=REVISION, local_files_only=True, **kwargs)
+    except OSError:
+        return loader.from_pretrained(MODEL, revision=REVISION, token=token, **kwargs)
+
+
+def headline_prompt(abstract):
+    return (
         "Write one concise New York Times-style headline based on this abstract. "
-        "Use only facts in the abstract. Return just the headline.\n\n"
+        "Use ONLY facts in the abstract. Return just the headline.\n\n"
         f"{abstract}"
     )
+
+
+def generate_headline(abstract, tokenizer, model):
     inputs = tokenizer.apply_chat_template(
-        [{"role": "user", "content": prompt}],
+        [{"role": "user", "content": headline_prompt(abstract)}],
         add_generation_prompt=True,
         enable_thinking=False,
         tokenize=True,
@@ -74,10 +85,8 @@ def main():
     if not args.full:
         articles = random.Random(SEED).sample(articles, 20)
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION, token=token)
-    model = AutoModelForCausalLM.from_pretrained(
-        MODEL, revision=REVISION, token=token, dtype="auto", device_map="auto"
-    )
+    tokenizer = load_checkpoint(AutoTokenizer, token)
+    model = load_checkpoint(AutoModelForCausalLM, token, dtype="auto", device_map="auto")
 
     run = "validation" if args.full else "pilot"
     output_path = data_dir / f"baseline_qwen3.5_2b_{run}.jsonl"
