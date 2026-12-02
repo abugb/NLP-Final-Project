@@ -15,10 +15,9 @@ from peft import LoraConfig, PeftModel, get_peft_model
 from rouge_score import rouge_scorer
 from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
 
-from baseline import MODEL, REVISION, SEED, evaluate, generate_headline, headline_prompt, load_checkpoint
+from baseline import MODEL, REVISION, SEED, VALIDATION_SIZE, evaluate, generate_headline, headline_prompt, load_checkpoint
 
 TRAIN_SIZE = 1024
-VALIDATION_SIZE = 50
 ACCUMULATION_STEPS = 4
 LEARNING_RATE = 2e-4
 LORA_RANK = 8
@@ -29,7 +28,9 @@ def load_split(path):
         return [json.loads(line) for line in source]
 
 
-def train(model, tokenizer, articles, learning_rate):
+def train(model, tokenizer, articles, learning_rate, prompt_for_article=None):
+    if prompt_for_article is None:
+        prompt_for_article = lambda article: headline_prompt(article["abstract"])
     model.train()
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     optimizer = torch.optim.AdamW(
@@ -39,7 +40,7 @@ def train(model, tokenizer, articles, learning_rate):
     losses = []
     for step, article in enumerate(articles, start=1):
         prompt_ids = tokenizer.apply_chat_template(
-            [{"role": "user", "content": headline_prompt(article["abstract"])}],
+            [{"role": "user", "content": prompt_for_article(article)}],
             add_generation_prompt=True,
             enable_thinking=False,
             tokenize=True,
@@ -64,14 +65,14 @@ def train(model, tokenizer, articles, learning_rate):
     return losses
 
 
-def fit_adapter(model, tokenizer, articles, rank, learning_rate):
+def fit_adapter(model, tokenizer, articles, rank, learning_rate, prompt_for_article=None):
     set_seed(SEED)
     config = LoraConfig(
         task_type="CAUSAL_LM", r=rank, lora_alpha=2 * rank, target_modules=["q_proj", "v_proj"]
     )
     adapter = get_peft_model(model, config, revision=REVISION)
     adapter.print_trainable_parameters()
-    losses = train(adapter, tokenizer, articles, learning_rate)
+    losses = train(adapter, tokenizer, articles, learning_rate, prompt_for_article)
     return adapter, mean(losses)
 
 

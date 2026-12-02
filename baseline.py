@@ -15,6 +15,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 MODEL = "Qwen/Qwen3.5-2B"
 REVISION = "15852e8c16360a2fea060d615a32b45270f8a8fc"
 SEED=50
+VALIDATION_SIZE = 100
 
 def load_checkpoint(loader, token, **kwargs):
     """Reuse the pinned files in the Hugging Face cache before contacting the Hub."""
@@ -33,8 +34,12 @@ def headline_prompt(abstract):
 
 
 def generate_headline(abstract, tokenizer, model):
+    return generate_from_prompt(headline_prompt(abstract), tokenizer, model)
+
+
+def generate_from_prompt(prompt, tokenizer, model):
     inputs = tokenizer.apply_chat_template(
-        [{"role": "user", "content": headline_prompt(abstract)}],
+        [{"role": "user", "content": prompt}],
         add_generation_prompt=True,
         enable_thinking=False,
         tokenize=True,
@@ -83,7 +88,7 @@ def main():
     with (data_dir / "processed" / "validation.jsonl").open(encoding="utf-8") as source:
         articles = [json.loads(line) for line in source]
     if not args.full:
-        articles = random.Random(SEED).sample(articles, 20)
+        articles = random.Random(SEED).sample(articles, VALIDATION_SIZE)
 
     tokenizer = load_checkpoint(AutoTokenizer, token)
     model = load_checkpoint(AutoModelForCausalLM, token, dtype="auto", device_map="auto")

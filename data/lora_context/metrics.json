@@ -1,0 +1,44 @@
+{
+  "model": "Qwen/Qwen3.5-2B",
+  "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "seed": 50,
+  "training_examples": 1024,
+  "rank": 8,
+  "lora_alpha": 16,
+  "learning_rate": 0.0002,
+  "optimizer_steps": 256,
+  "validation_examples": 100,
+  "mean_training_loss": 2.7518697250488913,
+  "context_fields": [
+    "category",
+    "keywords"
+  ],
+  "comparison_adapter": "data/lora_pilot/adapter",
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "transformers": "5.24.1",
+    "peft": "0.22.0",
+    "bert-score": "0.3.13",
+    "rouge-score": "0.1.2"
+  },
+  "abstract_only": {
+    "rouge1": 0.2335580181012694,
+    "rouge2": 0.07859723984754272,
+    "rougeL": 0.2075727516776196,
+    "bertscore_f1": 0.46609145402908325,
+    "exact_match": 0.02,
+    "median_prediction_words": 7.0,
+    "median_reference_words": 9.0
+  },
+  "with_context": {
+    "rouge1": 0.2612245741538042,
+    "rouge2": 0.08375925415799558,
+    "rougeL": 0.22449596895678467,
+    "bertscore_f1": 0.510863184928894,
+    "exact_match": 0.02,
+    "median_prediction_words": 7.0,
+    "median_reference_words": 9.0
+  }
+}
