@@ -1,0 +1,13 @@
+{
+  "articles": 5269,
+  "articles_with_entity": 4604,
+  "articles_with_context": 4113,
+  "entities_found": 9320,
+  "lookup_rejected_title_mismatch": 115,
+  "lookup_used": 7026,
+  "lookup_missing": 516,
+  "lookup_disambiguation": 1663,
+  "coverage": 0.7806,
+  "lookup_failure_rate": 0.2461,
+  "mean_context_words": 38.5
+}
