@@ -11,7 +11,11 @@ from pathlib import Path
 import torch
 from transformers import BertConfig, BertForSequenceClassification, BertTokenizer
 
-from generate_candidates import infer_exclude_train_size
+from generate_candidates import (
+    generate_candidates_batch,
+    generate_split_candidates,
+    infer_exclude_train_size,
+)
 from reranker import (
     HeadlineReranker,
     SEED,
@@ -283,6 +287,73 @@ class TestRerankerEndToEnd(unittest.TestCase):
             meta_pw = json.loads((saved_pw / "reranker_meta.json").read_text(encoding="utf-8"))
             self.assertEqual(meta_pw["loss"], "pairwise")
             self.assertEqual(meta_pw["target_metric"], "hybrid")
+
+    def test_batched_generation_and_resume(self) -> None:
+        class DummyBatch(dict):
+            def to(self, _device):
+                return self
+
+        class DummyTokenizer:
+            pad_token_id = 0
+            eos_token_id = 1
+            padding_side = "right"
+
+            def apply_chat_template(self, messages, **_kwargs):
+                return messages[0]["content"]
+
+            def __call__(self, texts, **_kwargs):
+                # Assert left-padding was activated for batched decoder generation
+                assert self.padding_side == "left"
+                batch = torch.tensor([[10 + i, 20 + i] for i in range(len(texts))], dtype=torch.long)
+                return DummyBatch({"input_ids": batch, "attention_mask": torch.ones_like(batch)})
+
+            def batch_decode(self, token_ids, **_kwargs):
+                return [f"Headline {row[0].item()}-{row[1].item()}" for row in token_ids]
+
+        class DummyModel:
+            device = torch.device("cpu")
+
+            def generate(self, input_ids, do_sample=False, num_return_sequences=1, **_kwargs):
+                batch_size = input_ids.shape[0]
+                if not do_sample:
+                    suffix = torch.tensor([[100 + i, 0] for i in range(batch_size)], dtype=torch.long)
+                    return torch.cat([input_ids, suffix], dim=1)
+                rows = []
+                for i in range(batch_size):
+                    for k in range(num_return_sequences):
+                        suffix = torch.tensor([200 + i, k + 1], dtype=torch.long)
+                        rows.append(torch.cat([input_ids[i], suffix], dim=0))
+                return torch.stack(rows, dim=0)
+
+        tok = DummyTokenizer()
+        model = DummyModel()
+        batch_out = generate_candidates_batch(["p0", "p1", "p2"], tok, model, num_candidates=4)
+        self.assertEqual(len(batch_out), 3)
+        self.assertEqual(tok.padding_side, "right")  # restored cleanly
+        for i, (cands, lps) in enumerate(batch_out):
+            self.assertEqual(cands[0], f"Headline {100 + i}-0")
+            self.assertEqual(len(cands), 4)
+            self.assertEqual(lps, [None, None, None, None])
+
+        # Verify line-level resume works when switching from batch_size=1 to batch_size=2
+        articles = [
+            {"id": f"id-{i}", "abstract": f"Abstract {i}", "keywords": ["K"], "headline": f"Ref {i}"}
+            for i in range(5)
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "train_candidates.jsonl"
+            part1 = generate_split_candidates(
+                "train", articles[:2], out_path, tok, model,
+                use_keywords=True, use_wiki=False, num_candidates=4,
+                temperature=0.8, top_p=0.9, max_new_tokens=32, seed=SEED, batch_size=1,
+            )
+            self.assertEqual(len(part1), 2)
+            full = generate_split_candidates(
+                "train", articles, out_path, tok, model,
+                use_keywords=True, use_wiki=False, num_candidates=4,
+                temperature=0.8, top_p=0.9, max_new_tokens=32, seed=SEED, batch_size=2,
+            )
+            self.assertEqual([r["id"] for r in full], [a["id"] for a in articles])
 
 
 if __name__ == "__main__":

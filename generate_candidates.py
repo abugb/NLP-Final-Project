@@ -106,6 +106,109 @@ def _mean_sequence_logprobs(
 
 
 @torch.inference_mode()
+def generate_candidates_batch(
+    prompts: list[str],
+    tokenizer: Any,
+    model: Any,
+    num_candidates: int = DEFAULT_NUM_CANDIDATES,
+    temperature: float = 0.8,
+    top_p: float = 0.9,
+    max_new_tokens: int = 32,
+    save_logprobs: bool = False,
+) -> list[tuple[list[str], list[float | None]]]:
+    """Generate 1 greedy + (num_candidates - 1) sampled headlines for a batch of prompts."""
+    if not prompts:
+        return []
+
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+    eos_id = tokenizer.eos_token_id
+    if tokenizer.pad_token_id is None and pad_id is not None:
+        tokenizer.pad_token_id = pad_id
+    original_padding_side = getattr(tokenizer, "padding_side", "right")
+    tokenizer.padding_side = "left"
+
+    try:
+        formatted = [
+            tokenizer.apply_chat_template(
+                [{"role": "user", "content": prompt}],
+                add_generation_prompt=True,
+                enable_thinking=False,
+                tokenize=False,
+            )
+            for prompt in prompts
+        ]
+        inputs = tokenizer(
+            formatted,
+            padding=True,
+            add_special_tokens=False,
+            return_tensors="pt",
+        ).to(model.device)
+    finally:
+        tokenizer.padding_side = original_padding_side
+
+    prompt_len = inputs["input_ids"].shape[-1]
+    batch_size = len(prompts)
+
+    # Candidate 0 for each article: deterministic greedy decoding
+    greedy_kwargs: dict[str, Any] = {
+        "max_new_tokens": max_new_tokens,
+        "do_sample": False,
+        "pad_token_id": pad_id,
+    }
+    if save_logprobs:
+        greedy_kwargs.update({"return_dict_in_generate": True, "output_scores": True})
+
+    greedy_out = model.generate(**inputs, **greedy_kwargs)
+    greedy_seqs = greedy_out.sequences if save_logprobs else greedy_out
+    greedy_texts = tokenizer.batch_decode(greedy_seqs[:, prompt_len:], skip_special_tokens=True)
+    greedy_lps = (
+        _mean_sequence_logprobs(model, greedy_seqs, greedy_out.scores, prompt_len, pad_id, eos_id)
+        if save_logprobs
+        else [None] * batch_size
+    )
+
+    num_sampled = max(0, num_candidates - 1)
+    sampled_texts: list[str] = []
+    sampled_lps: list[float | None] = []
+    if num_sampled > 0:
+        sampled_kwargs: dict[str, Any] = {
+            "max_new_tokens": max_new_tokens,
+            "do_sample": True,
+            "temperature": temperature,
+            "top_p": top_p,
+            "num_return_sequences": num_sampled,
+            "pad_token_id": pad_id,
+        }
+        if save_logprobs:
+            sampled_kwargs.update({"return_dict_in_generate": True, "output_scores": True})
+
+        sampled_out = model.generate(**inputs, **sampled_kwargs)
+        sampled_seqs = sampled_out.sequences if save_logprobs else sampled_out
+        sampled_texts = tokenizer.batch_decode(
+            sampled_seqs[:, prompt_len:], skip_special_tokens=True
+        )
+        sampled_lps = (
+            _mean_sequence_logprobs(
+                model, sampled_seqs, sampled_out.scores, prompt_len, pad_id, eos_id
+            )
+            if save_logprobs
+            else [None] * (batch_size * num_sampled)
+        )
+
+    results: list[tuple[list[str], list[float | None]]] = []
+    for i in range(batch_size):
+        raw_cands = [greedy_texts[i]]
+        raw_lps: list[float | None] = [greedy_lps[i]]
+        if num_sampled > 0:
+            start = i * num_sampled
+            end = start + num_sampled
+            raw_cands.extend(sampled_texts[start:end])
+            raw_lps.extend(sampled_lps[start:end])
+        results.append(deduplicate_candidates(raw_cands, raw_lps))
+    return results
+
+
+@torch.inference_mode()
 def generate_candidates_for_article(
     prompt: str,
     tokenizer: Any,
@@ -113,60 +216,20 @@ def generate_candidates_for_article(
     num_candidates: int = DEFAULT_NUM_CANDIDATES,
     temperature: float = 0.8,
     top_p: float = 0.9,
-    max_new_tokens: int = 64,
+    max_new_tokens: int = 32,
+    save_logprobs: bool = False,
 ) -> tuple[list[str], list[float | None]]:
     """Generate 1 greedy headline plus (num_candidates - 1) diverse sampled headlines."""
-    inputs = tokenizer.apply_chat_template(
-        [{"role": "user", "content": prompt}],
-        add_generation_prompt=True,
-        enable_thinking=False,
-        tokenize=True,
-        return_dict=True,
-        return_tensors="pt",
-    ).to(model.device)
-    prompt_len = inputs["input_ids"].shape[-1]
-    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
-    eos_id = tokenizer.eos_token_id
-
-    # Candidate 0: deterministic greedy decoding (exact baseline reference in the pool)
-    greedy_out = model.generate(
-        **inputs,
+    return generate_candidates_batch(
+        [prompt],
+        tokenizer=tokenizer,
+        model=model,
+        num_candidates=num_candidates,
+        temperature=temperature,
+        top_p=top_p,
         max_new_tokens=max_new_tokens,
-        do_sample=False,
-        pad_token_id=pad_id,
-        return_dict_in_generate=True,
-        output_scores=True,
-    )
-    greedy_text = tokenizer.decode(greedy_out.sequences[0, prompt_len:], skip_special_tokens=True)
-    greedy_lp = _mean_sequence_logprobs(
-        model, greedy_out.sequences, greedy_out.scores, prompt_len, pad_id, eos_id
+        save_logprobs=save_logprobs,
     )[0]
-
-    raw_candidates = [greedy_text]
-    raw_logprobs: list[float | None] = [greedy_lp]
-
-    num_sampled = max(0, num_candidates - 1)
-    if num_sampled > 0:
-        sampled_out = model.generate(
-            **inputs,
-            max_new_tokens=max_new_tokens,
-            do_sample=True,
-            temperature=temperature,
-            top_p=top_p,
-            num_return_sequences=num_sampled,
-            pad_token_id=pad_id,
-            return_dict_in_generate=True,
-            output_scores=True,
-        )
-        sampled_lps = _mean_sequence_logprobs(
-            model, sampled_out.sequences, sampled_out.scores, prompt_len, pad_id, eos_id
-        )
-        for seq, lp in zip(sampled_out.sequences, sampled_lps):
-            text = tokenizer.decode(seq[prompt_len:], skip_special_tokens=True)
-            raw_candidates.append(text)
-            raw_logprobs.append(lp)
-
-    return deduplicate_candidates(raw_candidates, raw_logprobs)
 
 
 def select_split_articles(
@@ -217,8 +280,10 @@ def generate_split_candidates(
     top_p: float,
     max_new_tokens: int,
     seed: int,
+    batch_size: int = 1,
+    save_logprobs: bool = False,
 ) -> list[dict[str, Any]]:
-    """Generate candidates for a split with line-level resume support."""
+    """Generate candidates for a split with batched inference and line-level resume support."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     existing = read_jsonl(out_path) if out_path.is_file() else []
     done = len(existing)
@@ -243,43 +308,49 @@ def generate_split_candidates(
 
     rows = list(existing)
     start_time = time.perf_counter()
+    step_batch = max(1, batch_size)
     with out_path.open("a", encoding="utf-8", buffering=1) as output:
-        for index in range(done, len(articles)):
-            article = articles[index]
-            prompt = build_generator_prompt(
-                article, use_keywords=use_keywords, use_wiki=use_wiki
-            )
-            candidates, logprobs = generate_candidates_for_article(
-                prompt=prompt,
+        for batch_start in range(done, len(articles), step_batch):
+            batch_articles = articles[batch_start : batch_start + step_batch]
+            prompts = [
+                build_generator_prompt(article, use_keywords=use_keywords, use_wiki=use_wiki)
+                for article in batch_articles
+            ]
+            batch_results = generate_candidates_batch(
+                prompts=prompts,
                 tokenizer=tokenizer,
                 model=model,
                 num_candidates=num_candidates,
                 temperature=temperature,
                 top_p=top_p,
                 max_new_tokens=max_new_tokens,
+                save_logprobs=save_logprobs,
             )
-            row: dict[str, Any] = {
-                "id": article["id"],
-                "abstract": article["abstract"],
-                "keywords": article.get("keywords", []),
-                "category": article.get("category"),
-                "reference": article["headline"],
-                "candidates": candidates,
-                "candidate_logprobs": logprobs,
-            }
-            if use_wiki:
-                row["wiki_context"] = article.get("wiki_context", "")
-            output.write(json.dumps(row, ensure_ascii=False) + "\n")
-            rows.append(row)
-            completed_now = index - done + 1
-            if completed_now == 1 or (index + 1) % 10 == 0 or (index + 1) == len(articles):
-                sec_per_item = (time.perf_counter() - start_time) / completed_now
-                remaining_min = sec_per_item * (len(articles) - index - 1) / 60.0
-                print(
-                    f"[{split}] Generated {index + 1}/{len(articles)} articles "
-                    f"({sec_per_item:.2f}s/art, ETA {remaining_min:.1f}m, "
-                    f"latest unique: {len(candidates)})"
-                )
+            for article, (candidates, logprobs) in zip(batch_articles, batch_results):
+                row: dict[str, Any] = {
+                    "id": article["id"],
+                    "abstract": article["abstract"],
+                    "keywords": article.get("keywords", []),
+                    "category": article.get("category"),
+                    "reference": article["headline"],
+                    "candidates": candidates,
+                    "candidate_logprobs": logprobs,
+                }
+                if use_wiki:
+                    row["wiki_context"] = article.get("wiki_context", "")
+                output.write(json.dumps(row, ensure_ascii=False) + "\n")
+                rows.append(row)
+
+            finished = min(batch_start + len(batch_articles), len(articles))
+            completed_now = finished - done
+            sec_per_item = (time.perf_counter() - start_time) / max(completed_now, 1)
+            remaining_min = sec_per_item * (len(articles) - finished) / 60.0
+            mean_unique = sum(len(c) for c, _ in batch_results) / len(batch_results)
+            print(
+                f"[{split}] Generated {finished}/{len(articles)} articles "
+                f"({sec_per_item:.2f}s/art, ETA {remaining_min:.1f}m, "
+                f"batch avg unique: {mean_unique:.1f}/{num_candidates})"
+            )
     return rows
 
 
@@ -330,7 +401,18 @@ def main() -> None:
     parser.add_argument("--num-candidates", "-k", type=int, default=DEFAULT_NUM_CANDIDATES)
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument("--top-p", type=float, default=0.9)
-    parser.add_argument("--max-new-tokens", type=int, default=64)
+    parser.add_argument("--max-new-tokens", type=int, default=32)
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=None,
+        help="Articles generated in parallel (default: 16 on >=30GB GPU, 8 on smaller GPU, 1 on CPU).",
+    )
+    parser.add_argument(
+        "--save-logprobs",
+        action="store_true",
+        help="Also compute per-candidate mean log-probs (uses extra VRAM during batched generation).",
+    )
     parser.add_argument("--train-size", type=int, default=1500, help="Disjoint training articles to sample.")
     parser.add_argument(
         "--exclude-train-size",
@@ -385,6 +467,7 @@ def main() -> None:
 
     tokenizer = None
     model = None
+    batch_size = args.batch_size
     if not args.oracle_only:
         from peft import PeftModel
         from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -394,8 +477,13 @@ def main() -> None:
         if device == "cuda":
             major, _ = torch.cuda.get_device_capability()
             dtype = torch.bfloat16 if major >= 8 else torch.float16
+            if batch_size is None:
+                vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
+                batch_size = 16 if vram_gb >= 30 else 8
         else:
             dtype = torch.float32
+            if batch_size is None:
+                batch_size = 1
         tokenizer = load_checkpoint(AutoTokenizer, token)
         base = load_checkpoint(AutoModelForCausalLM, token, dtype=dtype).to(device)
         if args.adapter and args.adapter.lower() != "none":
@@ -405,10 +493,16 @@ def main() -> None:
             if not (adapter_dir / "adapter_model.safetensors").is_file():
                 raise SystemExit(f"LoRA adapter not found at {adapter_dir}.")
             model = PeftModel.from_pretrained(base, adapter_dir).eval()
-            print(f"Loaded LoRA generator from {adapter_dir} on {device} ({dtype})")
+            print(
+                f"Loaded LoRA generator from {adapter_dir} on {device} "
+                f"({dtype}, batch_size={batch_size}, max_new_tokens={args.max_new_tokens})"
+            )
         else:
             model = base.eval()
-            print(f"Loaded base generator {MODEL} on {device} ({dtype})")
+            print(
+                f"Loaded base generator {MODEL} on {device} "
+                f"({dtype}, batch_size={batch_size}, max_new_tokens={args.max_new_tokens})"
+            )
 
     bert_device = args.bert_device or ("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -445,6 +539,8 @@ def main() -> None:
                 top_p=args.top_p,
                 max_new_tokens=args.max_new_tokens,
                 seed=args.seed,
+                batch_size=batch_size or 1,
+                save_logprobs=args.save_logprobs,
             )
 
         print(f"[{split}] Scoring {sum(len(r['candidates']) for r in rows)} candidates ({args.target_metric})...")
