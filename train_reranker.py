@@ -252,7 +252,8 @@ def train_reranker(
     )
 
     use_autocast = device.type == "cuda"
-    amp_dtype = torch.bfloat16 if (use_autocast and torch.cuda.is_bf16_supported()) else torch.float16
+    has_native_bf16 = use_autocast and torch.cuda.get_device_capability(device)[0] >= 8
+    amp_dtype = torch.bfloat16 if has_native_bf16 else torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=(use_autocast and amp_dtype == torch.float16))
 
     checkpoint_dir.mkdir(parents=True, exist_ok=True)

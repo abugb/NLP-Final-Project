@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import random
+import time
 from pathlib import Path
 from typing import Any
 
@@ -241,6 +242,7 @@ def generate_split_candidates(
         torch.cuda.manual_seed_all(seed)
 
     rows = list(existing)
+    start_time = time.perf_counter()
     with out_path.open("a", encoding="utf-8", buffering=1) as output:
         for index in range(done, len(articles)):
             article = articles[index]
@@ -269,10 +271,14 @@ def generate_split_candidates(
                 row["wiki_context"] = article.get("wiki_context", "")
             output.write(json.dumps(row, ensure_ascii=False) + "\n")
             rows.append(row)
-            if (index + 1) % 25 == 0 or (index + 1) == len(articles):
+            completed_now = index - done + 1
+            if completed_now == 1 or (index + 1) % 10 == 0 or (index + 1) == len(articles):
+                sec_per_item = (time.perf_counter() - start_time) / completed_now
+                remaining_min = sec_per_item * (len(articles) - index - 1) / 60.0
                 print(
                     f"[{split}] Generated {index + 1}/{len(articles)} articles "
-                    f"(latest unique candidates: {len(candidates)})"
+                    f"({sec_per_item:.2f}s/art, ETA {remaining_min:.1f}m, "
+                    f"latest unique: {len(candidates)})"
                 )
     return rows
 
@@ -386,7 +392,8 @@ def main() -> None:
         token = os.getenv("HF_TOKEN")
         device = "cuda" if torch.cuda.is_available() else "cpu"
         if device == "cuda":
-            dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+            major, _ = torch.cuda.get_device_capability()
+            dtype = torch.bfloat16 if major >= 8 else torch.float16
         else:
             dtype = torch.float32
         tokenizer = load_checkpoint(AutoTokenizer, token)
