@@ -2,6 +2,7 @@
 /data/processed/*
 !/data/processed/*_wiki.jsonl
 !/data/processed/*_wiki_stats.json
+/data/reranker/**/checkpoint/
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
