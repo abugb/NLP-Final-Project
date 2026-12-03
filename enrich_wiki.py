@@ -3,9 +3,11 @@
     python enrich_wiki.py                          # validation, test, then train
     python enrich_wiki.py --splits validation      # one split
     python enrich_wiki.py --stats-only             # just reprint stats and examples
+    python enrich_wiki.py --splits train --train-sample 1024   # only the LoRA training subset
 
 Reads data/processed/{split}.jsonl and writes data/processed/{split}_wiki.jsonl (originals
-are never modified), adding two columns:
+are never modified), adding two columns. With --train-sample N, only the N training articles
+that finetune.py samples are enriched, written to train_sample{N}_wiki.jsonl.
     wiki_context   "Background: Name: ... | Name: ..." or "" if nothing reliable was found
     wiki_entities  the names that were looked up (for inspection and stats)
 Safe to stop at any time: rerunning resumes after the last written row, and every
@@ -18,6 +20,7 @@ import random
 from collections import Counter
 from pathlib import Path
 
+from baseline import SEED
 from wiki_retrieval import accept, build_context, entities_from_doc, get_nlp, load_cache, lookup
 
 DATA_DIR = Path(__file__).resolve().parent / "data" / "processed"
@@ -29,9 +32,15 @@ def read_jsonl(path):
         return [json.loads(line) for line in source]
 
 
-def enrich(split):
+def output_name(split, train_sample=None):
+    return f"train_sample{train_sample}" if split == "train" and train_sample else split
+
+
+def enrich(split, train_sample=None):
     rows = read_jsonl(DATA_DIR / f"{split}.jsonl")
-    out_path = DATA_DIR / f"{split}_wiki.jsonl"
+    if split == "train" and train_sample:
+        rows = random.Random(SEED).sample(rows, train_sample)  # same rows finetune.py trains on
+    out_path = DATA_DIR / f"{output_name(split, train_sample)}_wiki.jsonl"
     done = sum(1 for _ in out_path.open(encoding="utf-8")) if out_path.exists() else 0
     if done:
         print(f"{split}: resuming after {done}/{len(rows)} rows")
@@ -82,11 +91,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--splits", nargs="+", default=["validation", "test", "train"])
     parser.add_argument("--stats-only", action="store_true")
+    parser.add_argument("--train-sample", type=int, help="Only enrich the N training articles finetune.py uses.")
     args = parser.parse_args()
     for split in args.splits:
         if not args.stats_only:
-            enrich(split)
-        stats(split)
+            enrich(split, args.train_sample)
+        stats(output_name(split, args.train_sample))
 
 
 if __name__ == "__main__":

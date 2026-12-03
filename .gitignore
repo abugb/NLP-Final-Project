@@ -1,5 +1,7 @@
 .vscode
-/data/processed
+/data/processed/*
+!/data/processed/*_wiki.jsonl
+!/data/processed/*_wiki_stats.json
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
