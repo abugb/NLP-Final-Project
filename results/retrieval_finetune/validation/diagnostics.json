@@ -1,0 +1,124 @@
+{
+  "examples": 100,
+  "changed_headlines": 54,
+  "with_context_changed": 35,
+  "without_context_changed": 19,
+  "rougeL_improved": 21,
+  "rougeL_worse": 20,
+  "rougeL_unchanged": 59,
+  "example_selection": "Two largest ROUGE-L losses and two largest gains on validation; illustrative, not representative or factuality judgments.",
+  "largest_losses": [
+    {
+      "id": "nyt://video/2bc48803-192f-5712-a585-f039cfb2f79e",
+      "abstract": "Eight video clips provided to The New York Times by the International Solidarity Movement, showing the shooting of an unarmed Palestinian man in Gaza City on Sunday as he searched for his family.",
+      "keywords": [
+        "Palestinians",
+        "Gaza Strip",
+        "Israel"
+      ],
+      "reference": "Raw Footage of Shejaiya Shooting",
+      "wiki_entities": [
+        [
+          "Gaza City",
+          "GPE"
+        ],
+        [
+          "New York Times",
+          "ORG"
+        ],
+        [
+          "International Solidarity Movement",
+          "ORG"
+        ]
+      ],
+      "wiki_context": "Background: Gaza City: Gaza City, often simply called Gaza, is a city in the Gaza Strip, Palestine, and the capital of the Gaza Governorate. | The New York Times: The New York Times is a newspaper based in Manhattan, New York City. | International Solidarity Movement: The International Solidarity Movement is a Palestinian-led organization focused on assisting the Palestinian cause in the Israeli–Palestinian conflict.",
+      "keywords_original": "Video: Palestinian Man Shot in Gaza",
+      "control": "Video: Israeli Police Shoot Palestinian",
+      "wiki": "Video: Palestinian Man Shot in Gaza",
+      "rougeL_delta": -0.20000000000000004
+    },
+    {
+      "id": "nyt://article/e8c9dfda-7b42-5d9a-b036-f880cafe8b36",
+      "abstract": "In voluntary disclosures, the Clintons highlighted their charitable giving of millions of dollars in addition to their earnings.",
+      "keywords": [
+        "Federal Taxes (US)",
+        "Philanthropy",
+        "Presidential Election of 2016",
+        "Bush, Jeb",
+        "Clinton, Bill",
+        "Clinton, Hillary Rodham"
+      ],
+      "reference": "Clintons Report Earnings of $139 Million in Seven Years",
+      "wiki_entities": [],
+      "wiki_context": "",
+      "keywords_original": "Clinton and Bush: A Tale of Two Generations",
+      "control": "Clinton and Jeb Bush Give Away Millions in Voluntary Disclosure",
+      "wiki": "Clinton and Jeb Bush Disclose Giving to Charity",
+      "rougeL_delta": -0.1981424148606811
+    }
+  ],
+  "largest_gains": [
+    {
+      "id": "nyt://article/82c78f0c-528d-5371-99a8-61518374af36",
+      "abstract": "Times journalists find civilians huddling in basements as a three-week-old conflict over the disputed Caucasus territory hints of a long and punishing fight.",
+      "keywords": [
+        "ARMENIA",
+        "Azerbaijan",
+        "Nagorno-Karabakh",
+        "Civilian Casualties",
+        "War and Armed Conflicts"
+      ],
+      "reference": "At Front Lines of a Brutal War: Death and Despair in Nagorno-Karabakh",
+      "wiki_entities": [
+        [
+          "Caucasus",
+          "NORP"
+        ]
+      ],
+      "wiki_context": "Background: Caucasus: The Caucasus is a geographical region spanning Eastern Europe and Western Asia.",
+      "keywords_original": "Civilians in Azerbaijan’s Nagorno-Karabakh Region",
+      "control": "Civilians in a Basement",
+      "wiki": "Civilians in Azerbaijan’s Nagorno-Karabakh Region",
+      "rougeL_delta": 0.18235294117647058
+    },
+    {
+      "id": "nyt://article/c893e585-02dc-588c-94b4-facf93ad5c43",
+      "abstract": "From the International Herald Tribune archives: The Ben Barka investigation ends in Paris in 1966.",
+      "keywords": [
+        "Kidnapping and Hostages",
+        "Morocco",
+        "Paris (France)"
+      ],
+      "reference": "1966: Ben Barka Investigation Ends",
+      "wiki_entities": [
+        [
+          "Ben Barka",
+          "PERSON"
+        ],
+        [
+          "Paris",
+          "GPE"
+        ],
+        [
+          "International Herald Tribune",
+          "ORG"
+        ]
+      ],
+      "wiki_context": "Background: Mehdi Ben Barka: Mehdi Ben Barka was a Moroccan socialist politician, author, and revolutionary. | Paris: Paris is the capital and largest city of France, with an estimated city population of 2.04 million in an area of 105.4 km2, as of January 2026, and... | International Herald Tribune: The International Herald Tribune was a daily English-language newspaper published in Paris, France, for international English-speaking readers.",
+      "keywords_original": "The Kidnapping of Ben Barka",
+      "control": "Kidnapping of a Moroccan Official",
+      "wiki": "Mehdi Ben Barka, a Moroccan Revolutionary, Dies at 82",
+      "rougeL_delta": 0.2857142857142857
+    }
+  ],
+  "manual_observations": [
+    {
+      "id": "nyt://article/c893e585-02dc-588c-94b4-facf93ad5c43",
+      "observation": "The abstract describes an investigation ending in 1966. The wiki-model headline asserts a death at age 82, neither of which is supported by the abstract, keywords, or retrieved context. ROUGE-L nevertheless increases relative to control. This is one illustrative error, not a factuality error-rate estimate."
+    },
+    {
+      "id": "nyt://video/2bc48803-192f-5712-a585-f039cfb2f79e",
+      "observation": "The abstract describes an unarmed Palestinian man being shot in Gaza City and does not identify the shooter as Israeli police. The control headline introduces that attribution; the wiki headline avoids it, yet its ROUGE-L is lower. This illustrates another mismatch between reference overlap and input-supported wording, not an aggregate factuality result."
+    }
+  ]
+}

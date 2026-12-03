@@ -1,0 +1,182 @@
+{
+  "status": "complete",
+  "split": "test",
+  "examples": 5301,
+  "settings": {
+    "model": "Qwen/Qwen3.5-2B",
+    "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+    "seed": 50,
+    "training_examples": 1024,
+    "rank": 8,
+    "lora_alpha": 16,
+    "learning_rate": 0.0002,
+    "optimizer_steps": 256,
+    "accumulation_steps": 4,
+    "micro_batch_size": 1,
+    "epochs": 1,
+    "target_modules": [
+      "q_proj",
+      "v_proj"
+    ],
+    "optimizer": "AdamW (same defaults and loop as finetune.py)",
+    "initialization": "fresh LoRA from the pinned base model for both conditions",
+    "generation": {
+      "do_sample": false,
+      "max_new_tokens": 64,
+      "enable_thinking": false
+    }
+  },
+  "wiki_coverage": 0.7819279381248821,
+  "systems": {
+    "keywords_original": {
+      "rouge1": 0.27593605858989173,
+      "rouge2": 0.08673618844915432,
+      "rougeL": 0.24373785795340575,
+      "bertscore_f1": 0.5282041430473328,
+      "exact_match": 0.013393699302018487,
+      "median_prediction_words": 7,
+      "median_reference_words": 9
+    },
+    "control": {
+      "rouge1": 0.2755331595985206,
+      "rouge2": 0.08450345135248409,
+      "rougeL": 0.24231655847606626,
+      "bertscore_f1": 0.5275209546089172,
+      "exact_match": 0.013205055649877381,
+      "median_prediction_words": 7,
+      "median_reference_words": 9
+    },
+    "wiki": {
+      "rouge1": 0.27643153915319224,
+      "rouge2": 0.08904610336945133,
+      "rougeL": 0.24461574235662645,
+      "bertscore_f1": 0.5279239416122437,
+      "exact_match": 0.013582342954159592,
+      "median_prediction_words": 7,
+      "median_reference_words": 9
+    }
+  },
+  "paired_cluster_bootstrap": {
+    "wiki_minus_control": {
+      "groups": 5191,
+      "largest_group": 59,
+      "draws": 20000,
+      "seed": 50,
+      "unit": "casefolded abstract",
+      "mean_delta": [
+        0.0008983795546716527,
+        0.0045426520169672465,
+        0.0022991838805601857
+      ],
+      "ci95": [
+        [
+          -0.002353109539623,
+          0.004589642898555947
+        ],
+        [
+          -0.00032057916918654616,
+          0.012464691914250713
+        ],
+        [
+          -0.0007506541304134493,
+          0.005845104803724729
+        ]
+      ],
+      "method": "paired cluster percentile; article-weighted mean; unadjusted per-metric intervals",
+      "metrics": {
+        "rouge1": {
+          "delta": 0.0008983795546716527,
+          "ci95": [
+            -0.002353109539623,
+            0.004589642898555947
+          ]
+        },
+        "rouge2": {
+          "delta": 0.0045426520169672465,
+          "ci95": [
+            -0.00032057916918654616,
+            0.012464691914250713
+          ]
+        },
+        "rougeL": {
+          "delta": 0.0022991838805601857,
+          "ci95": [
+            -0.0007506541304134493,
+            0.005845104803724729
+          ]
+        }
+      }
+    },
+    "wiki_minus_keywords_original": {
+      "groups": 5191,
+      "largest_group": 59,
+      "draws": 20000,
+      "seed": 50,
+      "unit": "casefolded abstract",
+      "mean_delta": [
+        0.0004954805633005314,
+        0.002309914920297016,
+        0.0008778844032206985
+      ],
+      "ci95": [
+        [
+          -0.0024064035529526955,
+          0.003384878718975618
+        ],
+        [
+          0.0002208524336698302,
+          0.004435986673204611
+        ],
+        [
+          -0.0018031535219011235,
+          0.003538313958365571
+        ]
+      ],
+      "method": "paired cluster percentile; article-weighted mean; unadjusted per-metric intervals",
+      "metrics": {
+        "rouge1": {
+          "delta": 0.0004954805633005314,
+          "ci95": [
+            -0.0024064035529526955,
+            0.003384878718975618
+          ]
+        },
+        "rouge2": {
+          "delta": 0.002309914920297016,
+          "ci95": [
+            0.0002208524336698302,
+            0.004435986673204611
+          ]
+        },
+        "rougeL": {
+          "delta": 0.0008778844032206985,
+          "ci95": [
+            -0.0018031535219011235,
+            0.003538313958365571
+          ]
+        }
+      }
+    }
+  },
+  "training_mean_loss": {
+    "control": 2.7653204805537825,
+    "wiki": 2.766915438696742
+  },
+  "checks": {
+    "source_adapter_and_input_hashes": true,
+    "prediction_alignment": true,
+    "rouge_reproduction": true,
+    "split_overlap": {
+      "train": {
+        "ids": 0,
+        "abstracts": 0
+      },
+      "validation": {
+        "ids": 0,
+        "abstracts": 0
+      }
+    }
+  },
+  "test_policy": "Evaluate the fixed configuration after validation; test was previously inspected for inference-only retrieval, so this is a reused benchmark, not a fresh blind holdout.",
+  "bertscore_model": "sentence-transformers/all-MiniLM-L6-v2; layer 6; unrescaled F1"
+}

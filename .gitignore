@@ -142,7 +142,7 @@ celerybeat.pid
 
 # RabbitMQ
 mnesia/
-rabbitmq/\
+rabbitmq/
 AGENTS.md
 rabbitmq-data/
 
@@ -224,3 +224,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local evaluation install scratch
+.tmp/
+
+# Local experiment snapshots and intermediate predictions
+/data/lora_retrieval_matched/
+/data/retrieval_validation100/
+/data/retrieval_test_full/
+/data/retrieval_test_shards/
+/data/model_snapshots.json

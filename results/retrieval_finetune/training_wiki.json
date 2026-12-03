@@ -1,0 +1,44 @@
+{
+  "model": "Qwen/Qwen3.5-2B",
+  "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "seed": 50,
+  "training_examples": 1024,
+  "rank": 8,
+  "lora_alpha": 16,
+  "learning_rate": 0.0002,
+  "optimizer_steps": 256,
+  "accumulation_steps": 4,
+  "micro_batch_size": 1,
+  "epochs": 1,
+  "target_modules": [
+    "q_proj",
+    "v_proj"
+  ],
+  "optimizer": "AdamW (same defaults and loop as finetune.py)",
+  "initialization": "fresh LoRA from the pinned base model for both conditions",
+  "generation": {
+    "do_sample": false,
+    "max_new_tokens": 64,
+    "enable_thinking": false
+  },
+  "condition": "wiki",
+  "runtime": {
+    "device": "NVIDIA A30",
+    "dtype": "torch.bfloat16",
+    "versions": {
+      "torch": "2.10.0",
+      "transformers": "5.24.1",
+      "peft": "0.22.0"
+    }
+  },
+  "mean_training_loss": 2.766915438696742,
+  "started_at_utc": "2026-12-03T05:59:47.675119+00:00",
+  "finished_at_utc": "2026-12-03T06:04:18.480092+00:00",
+  "trainable_parameters": 417792,
+  "lora_B_norm_sum": 6.353176966309547,
+  "manifest_sha256": "3a9434bac82cb6260c991bda507fc0312485e320231d7be49c4d0c9211fc3cc3",
+  "adapter_sha256": {
+    "adapter_config.json": "bee0246f529e7690525b8467405515c73d5211d8b1e87d7e5deaeab5498d6e10",
+    "adapter_model.safetensors": "64d07d2fd12f361c721b3bf102a55a59ac8fd77ef1dd5cd57bf82c9031c846e2"
+  }
+}
