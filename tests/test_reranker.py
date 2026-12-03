@@ -356,6 +356,61 @@ class TestRerankerEndToEnd(unittest.TestCase):
             )
             self.assertEqual([r["id"] for r in full], [a["id"] for a in articles])
 
+    def test_multi_article_batch_matches_grad_accum_gradients(self) -> None:
+        import copy
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tokenizer = _make_tiny_tokenizer(Path(tmp))
+            cfg = BertConfig(
+                vocab_size=tokenizer.vocab_size,
+                hidden_size=32,
+                num_hidden_layers=1,
+                num_attention_heads=2,
+                intermediate_size=64,
+                num_labels=1,
+                hidden_dropout_prob=0.0,
+                attention_probs_dropout_prob=0.0,
+            )
+            torch.manual_seed(0)
+            m1 = BertForSequenceClassification(cfg).train()
+            m4 = copy.deepcopy(m1).train()
+
+            articles = [
+                ("Abstract: short kenya news.", ["Kenya", "Generic News", "Good"]),
+                ("Abstract: city mayor signs new bill on oil prices surge.", ["Oil Prices", "Bad"]),
+                ("Abstract: pakistan election talks resume today.", ["Election", "Talks", "New", "Bill"]),
+                ("Abstract: headline update.", ["Update", "Headline"]),
+            ]
+            targets = [
+                torch.tensor([0.2, 0.8, 0.4]),
+                torch.tensor([0.9, 0.1]),
+                torch.tensor([0.3, 0.2, 0.9, 0.5]),
+                torch.tensor([0.4, 0.7]),
+            ]
+
+            m1.zero_grad()
+            logits1 = []
+            for (src, cands), tgt in zip(articles, targets):
+                enc = tokenizer([src] * len(cands), cands, padding=True, truncation=True, max_length=64, return_tensors="pt")
+                lg = m1(**enc).logits.squeeze(-1).float()
+                logits1.append(lg.detach())
+                (listnet_loss(lg, tgt) / 4).backward()
+
+            m4.zero_grad()
+            flat_s, flat_c, counts = [], [], []
+            for src, cands in articles:
+                flat_s.extend([src] * len(cands))
+                flat_c.extend(cands)
+                counts.append(len(cands))
+            enc4 = tokenizer(flat_s, flat_c, padding=True, truncation=True, max_length=64, return_tensors="pt")
+            split_lg = torch.split(m4(**enc4).logits.squeeze(-1).float(), counts)
+            torch.stack([listnet_loss(lg, tgt) for lg, tgt in zip(split_lg, targets)]).mean().backward()
+
+            max_logit_diff = max((a - b.detach()).abs().max().item() for a, b in zip(logits1, split_lg))
+            max_grad_diff = max((p1.grad - p4.grad).abs().max().item() for p1, p4 in zip(m1.parameters(), m4.parameters()))
+            self.assertLess(max_logit_diff, 1e-5)
+            self.assertLess(max_grad_diff, 1e-5)
+
 
 if __name__ == "__main__":
     unittest.main()

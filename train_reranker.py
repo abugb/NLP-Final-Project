@@ -542,6 +542,7 @@ def main() -> None:
         train_rows = read_jsonl(train_path)
         train_count = len(train_rows)
 
+        set_seed(args.seed)
         tokenizer = load_tokenizer(args.backbone)
         model = AutoModelForSequenceClassification.from_pretrained(args.backbone, num_labels=1)
         print(
