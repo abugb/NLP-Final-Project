@@ -33,3 +33,19 @@ Each entity gets 1-2 sentences, at most ~28 words; the whole string stays under 
 **Limitation**: Wikipedia reflects today, not the article's date (2008-2021). For example, a
 2009 article about a sitting politician gets a summary that may describe later events
 or a later office. Entity linking also depends on exact Wikipedia titles, so recall is limited.
+
+### Wiki LoRA (`finetune_wiki.py`, `wiki_colab.ipynb`)
+
+`python enrich_wiki.py --splits train validation test --train-sample 1024` enriches only the
+1,024 training articles the LoRA uses (coverage: 76% train subset, 78% validation and test).
+`python finetune_wiki.py` (GPU; on Colab use `wiki_colab.ipynb`) trains a keywords + Wikipedia
+background adapter with the same articles, rank, learning rate and seed as `lora_keywords` and
+compares both on the same 100 validation articles. Results are in `data/lora_wiki/`.
+
+**Result: retrieval does not help.** Overall ROUGE-L is 0.2319 (keywords) vs. 0.2377 (wiki),
+but the paired bootstrap 95% CI for the difference is [-0.007, +0.020]. The whole gain comes
+from the 32 articles that got *no* background, whose prompts are identical for both adapters, so it is
+training noise. On the 68 articles that did get background, ROUGE-L is 0.2215 vs. 0.2206 and
+ROUGE-2 drops from 0.079 to 0.072. Only 7 of those 68 outputs use a word found only in the background, and several of
+them are hallucinations the background made possible, e.g. "Mehdi Ben Barka, the Moroccan
+Revolutionary, Dies at 82" for a story about an investigation ending.

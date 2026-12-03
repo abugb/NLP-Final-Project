@@ -1,0 +1,63 @@
+{
+  "model": "Qwen/Qwen3.5-2B",
+  "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "seed": 50,
+  "training_examples": 1024,
+  "rank": 8,
+  "lora_alpha": 16,
+  "learning_rate": 0.0002,
+  "optimizer_steps": 256,
+  "validation_examples": 100,
+  "validation_with_background": 68,
+  "mean_training_loss": 2.7571477825258626,
+  "context_fields": [
+    "keywords",
+    "wiki_context"
+  ],
+  "comparison_adapter": "data/lora_keywords/adapter",
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "versions": {
+    "torch": "2.14.1+cu130",
+    "transformers": "5.23.0",
+    "peft": "0.22.0",
+    "bert-score": "0.3.13",
+    "rouge-score": "0.1.2"
+  },
+  "keywords_only": {
+    "rouge1": 0.2645465417668137,
+    "rouge2": 0.08883263225011778,
+    "rougeL": 0.23186441223483895,
+    "bertscore_f1": 0.5152661204338074,
+    "exact_match": 0.02,
+    "median_prediction_words": 6.5,
+    "median_reference_words": 9.0
+  },
+  "keywords_only_with_background": {
+    "rouge1": 0.2527476788019039,
+    "rouge2": 0.07920665286626781,
+    "rougeL": 0.22148196738913367,
+    "bertscore_f1": 0.5041484832763672,
+    "exact_match": 0.014705882352941176,
+    "median_prediction_words": 6.5,
+    "median_reference_words": 9.0
+  },
+  "with_wiki": {
+    "rouge1": 0.2647022887249787,
+    "rouge2": 0.08367043390942973,
+    "rougeL": 0.2376806417273255,
+    "bertscore_f1": 0.5236173868179321,
+    "exact_match": 0.02,
+    "median_prediction_words": 7.0,
+    "median_reference_words": 9.0
+  },
+  "with_wiki_with_background": {
+    "rouge1": 0.24903860365630096,
+    "rouge2": 0.07226128442981317,
+    "rougeL": 0.22062757502104177,
+    "bertscore_f1": 0.5083706378936768,
+    "exact_match": 0.014705882352941176,
+    "median_prediction_words": 7.0,
+    "median_reference_words": 9.0
+  }
+}
