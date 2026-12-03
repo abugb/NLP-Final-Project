@@ -25,7 +25,6 @@ from typing import Any, Sequence
 import torch
 from transformers import (
     AutoModelForSequenceClassification,
-    AutoTokenizer,
     get_linear_schedule_with_warmup,
     set_seed,
 )
@@ -42,6 +41,7 @@ from reranker import (
     evaluate_predictions,
     format_reranker_source,
     listnet_loss,
+    load_tokenizer,
     oracle_indices,
     pairwise_margin_loss,
     read_jsonl,
@@ -502,7 +502,7 @@ def main() -> None:
         train_rows = read_jsonl(train_path)
         train_count = len(train_rows)
 
-        tokenizer = AutoTokenizer.from_pretrained(args.backbone)
+        tokenizer = load_tokenizer(args.backbone)
         model = AutoModelForSequenceClassification.from_pretrained(args.backbone, num_labels=1)
         print(
             f"Training cross-encoder {args.backbone} on {train_count} articles "
@@ -533,7 +533,7 @@ def main() -> None:
         )
 
     # Reload best saved checkpoint and run final evaluation
-    best_tokenizer = AutoTokenizer.from_pretrained(checkpoint_dir)
+    best_tokenizer = load_tokenizer(checkpoint_dir)
     best_model = AutoModelForSequenceClassification.from_pretrained(checkpoint_dir).to(device).eval()
     eval_scores = score_split(
         best_model,

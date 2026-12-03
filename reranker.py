@@ -410,6 +410,16 @@ def pairwise_margin_loss(
     return pair_losses.mean()
 
 
+def load_tokenizer(name_or_path: Path | str) -> Any:
+    """Load a Hugging Face tokenizer, falling back to slow SentencePiece on conversion errors."""
+    from transformers import AutoTokenizer
+
+    try:
+        return AutoTokenizer.from_pretrained(name_or_path)
+    except Exception:
+        return AutoTokenizer.from_pretrained(name_or_path, use_fast=False)
+
+
 class HeadlineReranker:
     """Inference wrapper around a trained cross-encoder reranker checkpoint."""
 
@@ -438,12 +448,12 @@ class HeadlineReranker:
         device: str | torch.device | None = None,
         max_length: int | None = None,
     ) -> "HeadlineReranker":
-        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+        from transformers import AutoModelForSequenceClassification
 
         ckpt_path = Path(checkpoint_dir)
         meta_path = ckpt_path / "reranker_meta.json"
         meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
-        tokenizer = AutoTokenizer.from_pretrained(ckpt_path)
+        tokenizer = load_tokenizer(ckpt_path)
         model = AutoModelForSequenceClassification.from_pretrained(ckpt_path)
         return cls(
             model=model,
