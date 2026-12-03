@@ -1,5 +1,6 @@
 .vscode
 /data/processed
+/data/reranker/**/checkpoint/
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
