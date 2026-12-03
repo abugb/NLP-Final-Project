@@ -210,6 +210,7 @@ def train_reranker(
     lr: float = 2e-5,
     weight_decay: float = 0.01,
     warmup_ratio: float = 0.1,
+    articles_per_batch: int = 1,
     grad_accum: int = 4,
     max_length: int = DEFAULT_MAX_LENGTH,
     use_keywords: bool = True,
@@ -244,7 +245,9 @@ def train_reranker(
         },
     ]
     optimizer = torch.optim.AdamW(grouped_params, lr=lr)
-    steps_per_epoch = max(1, math.ceil(len(trainable_rows) / grad_accum))
+    batch_articles = max(1, articles_per_batch)
+    batches_per_epoch = max(1, math.ceil(len(trainable_rows) / batch_articles))
+    steps_per_epoch = max(1, math.ceil(batches_per_epoch / grad_accum))
     total_steps = steps_per_epoch * epochs
     warmup_steps = int(total_steps * warmup_ratio)
     scheduler = get_linear_schedule_with_warmup(
@@ -268,35 +271,59 @@ def train_reranker(
         optimizer.zero_grad(set_to_none=True)
         epoch_losses: list[float] = []
         accum_counter = 0
+        processed_articles = 0
+        next_log_at = 300
 
-        for step_idx, row_idx in enumerate(order, start=1):
-            row = trainable_rows[row_idx]
-            candidates = row["candidates"]
-            source_text = format_reranker_source(
-                row, use_keywords=use_keywords, use_wiki=use_wiki
-            )
+        for batch_start in range(0, len(order), batch_articles):
+            batch_indices = order[batch_start : batch_start + batch_articles]
+            batch_rows = [trainable_rows[idx] for idx in batch_indices]
+
+            flat_sources: list[str] = []
+            flat_cands: list[str] = []
+            counts: list[int] = []
+            batch_targets: list[torch.Tensor] = []
+
+            for row in batch_rows:
+                cands = row["candidates"]
+                src = format_reranker_source(row, use_keywords=use_keywords, use_wiki=use_wiki)
+                flat_sources.extend([src] * len(cands))
+                flat_cands.extend(cands)
+                counts.append(len(cands))
+                batch_targets.append(
+                    torch.tensor(
+                        [compute_target_score(entry, target_metric) for entry in row["candidate_scores"]],
+                        dtype=torch.float32,
+                        device=device,
+                    )
+                )
+
             encoded = tokenizer(
-                [source_text] * len(candidates),
-                candidates,
+                flat_sources,
+                flat_cands,
                 padding=True,
                 truncation=True,
                 max_length=max_length,
                 return_tensors="pt",
             ).to(device)
-            targets = torch.tensor(
-                [compute_target_score(entry, target_metric) for entry in row["candidate_scores"]],
-                dtype=torch.float32,
-                device=device,
-            )
 
             with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_autocast):
-                logits = model(**encoded).logits.squeeze(-1).float()
-                if loss_type == "listnet":
-                    loss = listnet_loss(logits, targets, temperature=temperature)
-                elif loss_type == "pairwise":
-                    loss = pairwise_margin_loss(logits, targets, margin=margin, min_diff=min_diff)
-                else:
-                    raise ValueError(f"Unknown loss_type {loss_type!r}.")
+                all_logits = model(**encoded).logits.squeeze(-1).float()
+                split_logits = torch.split(all_logits, counts)
+                per_article_losses = []
+                for art_logits, art_targets in zip(split_logits, batch_targets):
+                    if loss_type == "listnet":
+                        per_article_losses.append(
+                            listnet_loss(art_logits, art_targets, temperature=temperature)
+                        )
+                    elif loss_type == "pairwise":
+                        per_article_losses.append(
+                            pairwise_margin_loss(
+                                art_logits, art_targets, margin=margin, min_diff=min_diff
+                            )
+                        )
+                    else:
+                        raise ValueError(f"Unknown loss_type {loss_type!r}.")
+                loss = torch.stack(per_article_losses).mean()
 
             scaled_loss = loss / grad_accum
             if scaler.is_enabled():
@@ -304,10 +331,12 @@ def train_reranker(
             else:
                 scaled_loss.backward()
 
-            epoch_losses.append(float(loss.detach().item()))
+            epoch_losses.extend(float(l.detach().item()) for l in per_article_losses)
             accum_counter += 1
+            processed_articles += len(batch_rows)
+            is_last_batch = batch_start + batch_articles >= len(order)
 
-            if accum_counter == grad_accum or step_idx == len(order):
+            if accum_counter == grad_accum or is_last_batch:
                 if scaler.is_enabled():
                     scaler.unscale_(optimizer)
                     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -320,9 +349,14 @@ def train_reranker(
                 optimizer.zero_grad(set_to_none=True)
                 accum_counter = 0
 
-            if step_idx % 200 == 0 or step_idx == len(order):
+            if processed_articles >= next_log_at or is_last_batch:
                 recent = mean(epoch_losses[-200:])
-                print(f"Epoch {epoch}/{epochs} | step {step_idx}/{len(order)} | recent loss {recent:.4f}")
+                print(
+                    f"Epoch {epoch}/{epochs} | articles {processed_articles}/{len(order)} | "
+                    f"recent loss {recent:.4f}"
+                )
+                while next_log_at <= processed_articles:
+                    next_log_at += 300
 
         # Validation pass after each epoch
         val_scores = score_split(
@@ -439,7 +473,13 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=2e-5)
     parser.add_argument("--weight-decay", type=float, default=0.01)
     parser.add_argument("--warmup-ratio", type=float, default=0.1)
-    parser.add_argument("--grad-accum", type=int, default=4, help="Articles accumulated per optimizer step.")
+    parser.add_argument(
+        "--articles-per-batch",
+        type=int,
+        default=4,
+        help="Articles scored together in one forward/backward pass (4 articles = ~32 pairs).",
+    )
+    parser.add_argument("--grad-accum", type=int, default=1, help="Batches accumulated per optimizer step.")
     parser.add_argument("--max-length", type=int, default=DEFAULT_MAX_LENGTH)
     parser.add_argument("--eval-batch-size", type=int, default=32)
     parser.add_argument("--no-keywords", action="store_true", help="Exclude keywords from reranker source text.")
@@ -523,6 +563,7 @@ def main() -> None:
             lr=args.lr,
             weight_decay=args.weight_decay,
             warmup_ratio=args.warmup_ratio,
+            articles_per_batch=args.articles_per_batch,
             grad_accum=args.grad_accum,
             max_length=args.max_length,
             use_keywords=use_keywords,
@@ -571,6 +612,7 @@ def main() -> None:
         report["training_articles"] = train_count
         report["epochs"] = args.epochs
         report["lr"] = args.lr
+        report["articles_per_batch"] = args.articles_per_batch
         report["grad_accum"] = args.grad_accum
         report["epoch_history"] = history
 
